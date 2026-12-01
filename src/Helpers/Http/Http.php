@@ -30,6 +30,8 @@ class Http
     private bool    $exitOnDump  = false;
     private array   $beforeHooks = [];
     private array   $afterHooks  = [];
+    private ?string $rawBody        = null;
+    private ?string $rawContentType = null;
 
     // ─── Static Entry ────────────────────────────────────────────────────
     public static function new(): static
@@ -51,6 +53,13 @@ class Http
     protected function withHeaders(array $headers): static
     {
         $this->headers = array_merge($this->headers, $headers);
+        return $this;
+    }
+
+    protected function withBody(string $content, string $contentType = 'application/octet-stream'): static
+    {
+        $this->rawBody        = $content;
+        $this->rawContentType = $contentType;
         return $this;
     }
 
@@ -387,7 +396,11 @@ class Http
             curl_setopt($ch, CURLOPT_COOKIE, $cookieStr);
         }
 
-        if ($this->body !== null && $this->body !== []) {
+        if ($this->rawBody !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $this->rawBody);
+            $headers['Content-Type']   = $this->rawContentType;
+            $headers['Content-Length'] = strlen($this->rawBody);
+        } elseif ($this->body !== null && $this->body !== []) {
             if ($this->isMultipart) {
                 curl_setopt($ch, CURLOPT_POSTFIELDS, $this->body);
             } else {
