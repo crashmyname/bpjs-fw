@@ -7,22 +7,26 @@ use Bpjs\Framework\Helpers\View;
 class App
 {
     protected array $bindings = [];
+    protected array $instances = [];
 
-    public function singleton(string $abstract, callable $concrete)
+    public function singleton(string $abstract, callable $concrete): void
     {
-        $this->bindings[$abstract] = $concrete($this);
-    }
-
-    public function reset()
-    {
-        $this->bindings = [];
+        $this->bindings[$abstract] = $concrete;
     }
 
     public function make(string $abstract)
     {
+        if (isset($this->instances[$abstract])) {
+            return $this->instances[$abstract];
+        }
         if (!isset($this->bindings[$abstract])) {
             throw new \Exception("Service {$abstract} tidak terdaftar.");
         }
-        return $this->bindings[$abstract];
+        return $this->instances[$abstract] = ($this->bindings[$abstract])($this);
+    }
+
+    public function reset(): void
+    {
+        $this->instances = [];
     }
 }
