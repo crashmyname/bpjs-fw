@@ -20,32 +20,37 @@ class FileCacheDriver implements CacheDriver
         return $this->path . '/' . md5($key) . '.cache';
     }
 
+    // FileCacheDriver
     public function set(string $key, $value, int $ttl = 60)
     {
-        $data = [
-            'expired_at' => time() + $ttl,
-            'value' => serialize($value)
-        ];
+        $file = $this->filename($key);
+        $tmp  = $file . '.' . uniqid('', true) . '.tmp';
 
-        file_put_contents($this->filename($key), serialize($data));
+        file_put_contents($tmp, serialize([
+            'expired_at' => time() + $ttl,
+            'value'      => $value,          // cukup satu kali serialize
+        ]), LOCK_EX);
+
+        rename($tmp, $file);                 // atomic, aman dari race condition
     }
 
     public function get(string $key)
     {
         $file = $this->filename($key);
+        $raw = @file_get_contents($file);
 
-        if (!file_exists($file)) {
+        if ($raw === false) {
             return null;
         }
 
-        $data = unserialize(file_get_contents($file));
+        $data = @unserialize($raw);
 
-        if ($data['expired_at'] < time()) {
-            unlink($file);
+        if (!is_array($data) || $data['expired_at'] < time()) {
+            @unlink($file);
             return null;
         }
 
-        return unserialize($data['value']);
+        return $data['value'];
     }
 
     public function delete(string $key)

@@ -20,28 +20,31 @@ class Kernel
     protected function mapRoutes(): void
     {
         $this->dispatcherType = $this->isApiRequest() ? 'api' : 'web';
-
         $cacheFile = BPJS_BASE_PATH . '/storage/cache/routes.php';
+        $isApi = $this->dispatcherType === 'api';
 
         if (file_exists($cacheFile)) {
             $routes = require $cacheFile;
 
-            Route::init(app_base_path());
-            Route::setRoutes($routes['web']);
-            Route::setNames($routes['web_names'] ?? []);
-
-            Api::init('/api');
-            Api::setRoutes($routes['api']);
-            Api::setNames($routes['api_names'] ?? []);
-
+            if ($isApi) {
+                Api::init('/api');
+                Api::setRoutes($routes['api']);
+                Api::setNames($routes['api_names'] ?? []);
+            } else {
+                Route::init(app_base_path());
+                Route::setRoutes($routes['web']);
+                Route::setNames($routes['web_names'] ?? []);
+            }
             return;
         }
 
-        Route::init(app_base_path());
-        Api::init('/api');
-
-        require BPJS_BASE_PATH . '/routes/web.php';
-        require BPJS_BASE_PATH . '/routes/api.php';
+        if ($isApi) {
+            Api::init('/api');
+            require BPJS_BASE_PATH . '/routes/api.php';
+        } else {
+            Route::init(app_base_path());
+            require BPJS_BASE_PATH . '/routes/web.php';
+        }
     }
 
     private function isApiRequest(): bool

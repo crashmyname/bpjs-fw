@@ -56,16 +56,15 @@ class Cache
         return self::$driver->clear();
     }
 
+    // Cache::remember
     public static function remember(string $key, int $ttl, callable $callback)
     {
-        if (self::has($key)) {
-            return self::get($key);
+        $value = self::get($key);
+        if ($value !== null) {
+            return $value;
         }
-
         $value = $callback();
-
         self::put($key, $value, $ttl);
-
         return $value;
     }
 }

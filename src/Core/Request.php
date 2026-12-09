@@ -68,8 +68,9 @@ class Request
             'csv', 'txt', 'json', 'xml', // Data
         ],
         'sanitize_enabled' => true,
-        'encrypt_cookies' => true,
+        'encrypt_cookies' => false,
         'cookie_encryption_key' => null,
+        'encrypted_cookie_names' => []
     ];
 
     /* =========================================================
@@ -90,7 +91,7 @@ class Request
         $this->cookies = $this->parseCookies();
         
         // Parse query parameters
-        $this->queryParams = $this->sanitizeData($_GET);
+        $this->queryParams = $_GET;
         
         // Parse request body based on content type
         $this->parseBody();
@@ -1651,15 +1652,15 @@ class Request
     private function parseCookies(): array
     {
         $cookies = [];
-        
+        $encrypted = self::$config['encrypted_cookie_names'] ?? [];
+
         foreach ($_COOKIE as $key => $value) {
-            if (self::$config['encrypt_cookies']) {
-                $cookies[$key] = $this->decryptCookie($value);
-            } else {
-                $cookies[$key] = $value;
-            }
+            $shouldDecrypt = self::$config['encrypt_cookies']
+                && in_array($key, $encrypted, true);
+
+            $cookies[$key] = $shouldDecrypt ? $this->decryptCookie($value) : $value;
         }
-        
+
         return $cookies;
     }
 
@@ -1679,24 +1680,48 @@ class Request
         return isset($this->cookies[$key]);
     }
 
+    public static function encryptCookie(string $value): string
+    {
+        $key = self::$config['cookie_encryption_key'] ?? null;
+        if (!$key) {
+            return $value;
+        }
+
+        $iv = random_bytes(openssl_cipher_iv_length('AES-256-CBC'));
+        $cipher = openssl_encrypt($value, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
+
+        return base64_encode($iv . $cipher);
+    }
+
     /**
      * Simple cookie encryption (use proper encryption in production)
      */
     private function decryptCookie(string $value): string
     {
-        $key = self::$config['cookie_encryption_key'] ?? 'app_secret_key';
-        $decoded = base64_decode($value);
-        
+        $key = self::$config['cookie_encryption_key'] ?? null;
+
+        // Tidak ada key = tidak ada enkripsi yang bisa dilakukan
+        if ($key === null || $key === '') {
+            return $value;
+        }
+
+        $decoded = base64_decode($value, true); // strict
         if ($decoded === false) {
             return $value;
         }
-        
-        $ivLength = openssl_cipher_iv_length('AES-256-CBC');
+
+        $ivLength = openssl_cipher_iv_length('AES-256-CBC'); // 16
+
+        // Harus lebih panjang dari IV, kalau tidak ini bukan cookie terenkripsi
+        if (strlen($decoded) <= $ivLength) {
+            return $value;
+        }
+
         $iv = substr($decoded, 0, $ivLength);
         $encrypted = substr($decoded, $ivLength);
-        
+
         $decrypted = openssl_decrypt($encrypted, 'AES-256-CBC', $key, 0, $iv);
-        
+
         return $decrypted !== false ? $decrypted : $value;
     }
 
